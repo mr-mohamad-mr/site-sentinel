@@ -1,0 +1,94 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "site-sentinel"
+version = "0.1.0"
+description = "Self-hosted, ownership-verified, passive web application security scanner (FastAPI + async httpx)."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Mamad Mirza" }]
+requires-python = ">=3.11"
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Framework :: FastAPI",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Security",
+  "Typing :: Typed",
+]
+dependencies = [
+  "fastapi>=0.115",
+  "httpx>=0.27",
+  "sqlalchemy[asyncio]>=2.0.30",
+  "alembic>=1.13",
+  "aiosqlite>=0.20",
+  "asyncpg>=0.29",
+  "pydantic>=2.7",
+  "pydantic-settings>=2.4",
+  "dnspython>=2.6",
+  "cryptography>=43",
+]
+
+[dependency-groups]
+test = ["pytest>=8.3", "pytest-asyncio>=0.24", "pytest-cov>=5", "respx>=0.21", "hypothesis>=6.100"]
+lint = ["ruff>=0.6", "mypy>=1.11"]
+dev = [{ include-group = "test" }, { include-group = "lint" }]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/site_sentinel"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+extend-exclude = ["src/site_sentinel/db/migrations/versions"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+  "D",        # docstrings: public API documented in docs/, not enforced per function
+  "COM812",   # conflicts with the formatter
+  "ISC001",   # conflicts with the formatter
+  "TD", "FIX",
+  "EM101", "EM102", "TRY003",  # short exception messages are fine
+  # SQLAlchemy Mapped[...], pydantic and FastAPI resolve annotations at runtime, so
+  # moving imports under TYPE_CHECKING would break them; keep imports explicit instead.
+  "TC001", "TC002", "TC003",
+  "CPY001",   # licence header per file is not used; LICENSE covers the repo
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "FBT001", "S104", "PLR2004", "ANN", "ARG", "SLF001", "INP001", "S105", "S106", "PT011"]
+"src/site_sentinel/db/migrations/**" = ["INP001", "ERA001"]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+files = ["src", "tests"]
+plugins = ["pydantic.mypy"]
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = ["respx.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+markers = ["integration: touches a real local socket or database file"]
+filterwarnings = ["error", "ignore::DeprecationWarning:aiosqlite.*"]
+
+[tool.coverage.run]
+source = ["site_sentinel"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 85
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "@abstractmethod"]
