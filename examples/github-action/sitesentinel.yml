@@ -1,0 +1,40 @@
+# Example workflow: scan your own site after each deploy and upload SARIF to code scanning.
+#
+# 1. Run `sentinel verify https://your-site.example` once and publish the DNS TXT record or
+#    the /.well-known/sitesentinel-<token>.txt file it prints.
+# 2. Store the token as the repository secret SITESENTINEL_TOKEN.
+# 3. Copy this file to .github/workflows/sitesentinel.yml and set SITE_URL.
+name: SiteSentinel
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1" # weekly, Monday 03:17 UTC
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # upload-sarif
+    env:
+      SITE_URL: https://your-site.example
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install SiteSentinel
+        run: pipx install git+https://github.com/mr-mohamad-mr/site-sentinel
+      - name: Scan (ownership is re-verified before any request to the site)
+        env:
+          SENTINEL_VERIFICATION_TOKEN: ${{ secrets.SITESENTINEL_TOKEN }}
+        run: sentinel scan "$SITE_URL" --format sarif --output sitesentinel.sarif --fail-on high
+      - name: Upload SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: sitesentinel.sarif
+          category: sitesentinel

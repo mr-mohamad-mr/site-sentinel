@@ -41,6 +41,7 @@ class FetchedResponse:
     headers: httpx.Headers
     body: bytes
     redirect_chain: tuple[str, ...] = field(default_factory=tuple)
+    truncated: bool = False
 
     @property
     def text(self) -> str:
@@ -78,6 +79,9 @@ class PoliteClient:
             follow_redirects=False,
             headers={"User-Agent": settings.user_agent, "Accept": "*/*"},
             verify=True,
+            # Never route scan traffic through HTTP(S)_PROXY from the environment: the SSRF
+            # guard vets the address we connect to, and a proxy would connect elsewhere.
+            trust_env=False,
         )
         self.request_count = 0
 
@@ -97,11 +101,18 @@ class PoliteClient:
         *,
         headers: Mapping[str, str] | None = None,
         follow_redirects: bool = True,
+        max_bytes: int | None = None,
     ) -> FetchedResponse:
+        """Send ``method`` to ``url``.
+
+        ``max_bytes`` switches to a *partial read*: at most that many bytes of the body are
+        kept and the response is marked ``truncated`` instead of raising. Exposure probes use
+        it so a large leaked backup is still detected from its first bytes.
+        """
         chain: list[str] = []
         current = url
         for _hop in range(self._settings.max_redirects + 1):
-            response = await self._single(method, current, headers)
+            response = await self._single(method, current, headers, max_bytes)
             location = response.headers.get("location")
             if not (follow_redirects and response.status_code in _REDIRECT_CODES and location):
                 return FetchedResponse(
@@ -110,6 +121,7 @@ class PoliteClient:
                     headers=response.headers,
                     body=response.body,
                     redirect_chain=tuple(chain),
+                    truncated=response.truncated,
                 )
             chain.append(current)
             current = urljoin(current, location)
@@ -121,7 +133,11 @@ class PoliteClient:
         return await self.request("GET", url, headers=headers)
 
     async def _single(
-        self, method: str, url: str, headers: Mapping[str, str] | None
+        self,
+        method: str,
+        url: str,
+        headers: Mapping[str, str] | None,
+        max_bytes: int | None,
     ) -> FetchedResponse:
         parts = urlsplit(url)
         if parts.scheme not in {"http", "https"} or not parts.hostname:
@@ -137,7 +153,10 @@ class PoliteClient:
             request = self._client.build_request(method, url, headers=headers)
             response = await self._client.send(request, stream=True)
             try:
-                body = await self._read_capped(response)
+                if max_bytes is None:
+                    body, truncated = await self._read_capped(response), False
+                else:
+                    body, truncated = await self._read_partial(response, max_bytes)
             finally:
                 await response.aclose()
         return FetchedResponse(
@@ -145,7 +164,21 @@ class PoliteClient:
             status_code=response.status_code,
             headers=response.headers,
             body=body,
+            truncated=truncated,
         )
+
+    @staticmethod
+    async def _read_partial(response: httpx.Response, limit: int) -> tuple[bytes, bool]:
+        chunks: list[bytes] = []
+        size = 0
+        async for chunk in response.aiter_bytes():
+            remaining = limit - size
+            if len(chunk) > remaining:
+                chunks.append(chunk[:remaining])
+                return b"".join(chunks), True
+            chunks.append(chunk)
+            size += len(chunk)
+        return b"".join(chunks), False
 
     async def _read_capped(self, response: httpx.Response) -> bytes:
         limit = self._settings.max_response_bytes

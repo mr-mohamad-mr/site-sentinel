@@ -25,6 +25,12 @@ BLOCKING_CALLS = {
     "httpx.Client",
     "dns.resolver.resolve",
     "open",
+    # Stage 2: CPU-heavy password hashing and SMTP must run in a worker thread.
+    "hashlib.scrypt",
+    "hash_password",
+    "verify_password",
+    "smtplib.SMTP",
+    "smtplib.SMTP_SSL",
 }
 
 

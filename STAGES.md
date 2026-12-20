@@ -19,14 +19,25 @@ Status legend: `[x]` done and verified, `[ ]` not started. Test counts are exact
   server tests with generated certificates; no real external hosts in tests.
 - Result: **153 passed**, coverage 96.30%, ruff clean, mypy strict clean (47 files).
 
-## Stage 2 — Full check set, scoring, worker, API, CLI  `[ ]`
-CORS, information disclosure (banners, stack traces, .git/.env/backups, directory listing,
-source maps), mixed content, open redirect (safe probe), HTTP methods (TRACE), security.txt,
-DNS email security (SPF/DMARC/DKIM hints/CAA), SRI, outdated JS libraries (bundled offline
-signatures), crawler with depth/page limits + robots.txt; A–F scoring per category and overall,
-scan diffs/history, worker + scheduled re-scans, REST v1 with API keys (hashed) + sessions +
-RBAC (owner/viewer), report export (JSON/SARIF/HTML), webhook/SMTP notifications,
-`sentinel` CLI (`scan`, `verify`, table/json/sarif, severity-threshold exit codes).
+## Stage 2 — Full check set, scoring, worker, API, CLI  `[x]` (2026-12-20)
+- 27 checks (16 new): `cors.policy` (arbitrary/null/suffix/prefix/insecure-http origins),
+  `disclosure.banners|stack_traces|exposed_files|directory_listing|source_maps`,
+  `content.mixed_content|sri|open_redirect|js_libraries` (offline Retire.js subset),
+  `configuration.http_methods|security_txt`, `dns.spf|dmarc|dkim|caa`.
+- Crawler: same-origin, depth/page caps, RFC 9309 robots.txt (longest match, Allow wins ties,
+  no `*` inheritance, 5xx = disallow all), skips logout/delete links; partial reads for probes.
+- Scoring A–F per category + overall with critical/high caps; stable fingerprints; scan diffs.
+- DB-backed worker (atomic claim, leases, stale recovery, dead-letter), scheduler for
+  re-scans, post-scan notifications (HMAC-signed webhooks, SMTP only when configured).
+- REST v1: API keys (SHA-256, prefix lookup) + server-side sessions (scrypt passwords,
+  HttpOnly cookie, HMAC CSRF token), RBAC owner/viewer (404 for non-members), one error
+  envelope (documented in OpenAPI with all three security schemes), pagination, security
+  headers, report export JSON/SARIF/HTML.
+- `sentinel` CLI: `scan` (re-verifies ownership first), `verify`, `checks`, `worker`,
+  `user create`, `db upgrade`; table/json/sarif/html; exit 0/1/2/3/4; GitHub Action example.
+- Migration `0002` (+ data-preserving upgrade test, drift test green).
+- Result: **300 passed**, coverage 96.80%, ruff clean, ruff format clean, mypy strict clean
+  (90 files).
 
 ## Stage 3 — Dashboard UI  `[ ]`
 Server-rendered Jinja2 + htmx: targets, verification, scans, findings with evidence and

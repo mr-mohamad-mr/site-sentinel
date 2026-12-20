@@ -6,7 +6,17 @@ import enum
 from dataclasses import dataclass, field
 from typing import Any
 
-__all__ = ["Category", "FindingDraft", "ScanStatus", "Severity", "VerificationMethod"]
+from site_sentinel.diffing import fingerprint
+
+__all__ = [
+    "Category",
+    "FindingDraft",
+    "NotificationKind",
+    "Role",
+    "ScanStatus",
+    "Severity",
+    "VerificationMethod",
+]
 
 
 class Severity(enum.StrEnum):
@@ -21,6 +31,15 @@ class Severity(enum.StrEnum):
     @property
     def rank(self) -> int:
         return _SEVERITY_RANK[self]
+
+    @classmethod
+    def parse(cls, value: str) -> Severity:
+        """Parse a user-supplied severity name (CLI/API thresholds), case-insensitively."""
+        try:
+            return cls(value.strip().lower())
+        except ValueError:
+            valid = ", ".join(s.value for s in cls)
+            raise ValueError(f"unknown severity {value!r}; expected one of: {valid}") from None
 
     def __ge__(self, other: object) -> bool:
         if not isinstance(other, Severity):
@@ -66,6 +85,18 @@ class ScanStatus(enum.StrEnum):
     FAILED = "failed"
 
 
+class Role(enum.StrEnum):
+    """Project roles. Owners change things; viewers only read."""
+
+    OWNER = "owner"
+    VIEWER = "viewer"
+
+
+class NotificationKind(enum.StrEnum):
+    WEBHOOK = "webhook"
+    EMAIL = "email"
+
+
 class VerificationMethod(enum.StrEnum):
     DNS_TXT = "dns_txt"
     WELL_KNOWN_FILE = "well_known_file"
@@ -89,3 +120,7 @@ class FindingDraft:
     cwe: int | None = None
     owasp: str | None = None
     evidence: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def fingerprint(self) -> str:
+        return fingerprint(self.check_id, self.url, self.title)

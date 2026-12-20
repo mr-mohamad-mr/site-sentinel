@@ -28,6 +28,12 @@ def run_migrations_offline() -> None:
 
 
 def _do_run(connection: Connection) -> None:
+    if connection.dialect.name == "sqlite":
+        # Batch mode rebuilds tables (create copy, drop, rename). With foreign keys ON, dropping
+        # a parent table would CASCADE-delete its children's rows, so migrations run with them
+        # OFF; this must be the first statement, before SQLite opens a transaction.
+        connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+        connection.commit()  # end the autobegun transaction so Alembic owns the next one
     context.configure(
         connection=connection,
         target_metadata=target_metadata,

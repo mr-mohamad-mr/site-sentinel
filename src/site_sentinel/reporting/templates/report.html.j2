@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{# The report is opened from disk or email: allow nothing but its own inline styles. #}
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+<meta name="referrer" content="no-referrer">
+<title>SiteSentinel report - {{ report.target }}</title>
+<style>
+  body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; color: #1b1f24; background: #f6f7f9; }
+  main { max-width: 960px; margin: 0 auto; padding: 24px; }
+  header { display: flex; gap: 24px; align-items: center; }
+  .grade { font-size: 48px; font-weight: 700; width: 88px; height: 88px; border-radius: 12px; display: grid; place-items: center; background: #fff; border: 2px solid #1b1f24; }
+  table { width: 100%; border-collapse: collapse; background: #fff; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid #d8dde3; vertical-align: top; }
+  .sev { font-weight: 700; text-transform: uppercase; font-size: 12px; }
+  .sev-critical { color: #8b0000; } .sev-high { color: #b42318; } .sev-medium { color: #9a5b00; }
+  .sev-low { color: #2f5d8a; } .sev-info { color: #4b5563; }
+  details { background: #fff; border: 1px solid #d8dde3; border-radius: 8px; margin: 10px 0; padding: 10px 14px; }
+  summary { cursor: pointer; font-weight: 600; }
+  pre { white-space: pre-wrap; word-break: break-word; background: #f0f2f5; padding: 10px; border-radius: 6px; }
+  .muted { color: #4b5563; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="grade" aria-label="Overall grade {{ report.grade or 'not available' }}">{{ report.grade or "-" }}</div>
+    <div>
+      <h1>SiteSentinel report</h1>
+      <p><strong>{{ report.target }}</strong> &middot; score {{ report.score if report.score is not none else "-" }}/100 &middot; status {{ report.status }}</p>
+      <p class="muted">Generated {{ report.generated_at.strftime("%Y-%m-%d %H:%M UTC") }} by SiteSentinel {{ report.tool_version }}. Passive checks only, on a target whose ownership was verified.</p>
+    </div>
+  </header>
+
+  <h2>Summary</h2>
+  <table>
+    <caption class="muted">Findings by severity</caption>
+    <tr>{% for name, count in counts.items() %}<th scope="col">{{ name }}</th>{% endfor %}</tr>
+    <tr>{% for name, count in counts.items() %}<td>{{ count }}</td>{% endfor %}</tr>
+  </table>
+
+  {% if report.categories %}
+  <h2>Categories</h2>
+  <table>
+    <tr><th scope="col">Category</th><th scope="col">Grade</th><th scope="col">Score</th></tr>
+    {% for name, data in report.categories | dictsort %}
+    <tr><td>{{ name }}</td><td>{{ data.grade }}</td><td>{{ data.score }}</td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+
+  <h2>Findings ({{ report.findings | length }})</h2>
+  {% for f in report.findings %}
+  <details>
+    <summary><span class="sev sev-{{ f.severity.value }}">{{ f.severity.value }}</span> {{ f.title }}</summary>
+    <p><strong>Check:</strong> {{ f.check_id }}{% if f.cwe %} &middot; CWE-{{ f.cwe }}{% endif %}{% if f.owasp %} &middot; OWASP {{ f.owasp }}{% endif %}</p>
+    <p><strong>Where:</strong> {{ f.url }}</p>
+    <p><strong>How to fix:</strong> {{ f.remediation }}</p>
+    {% if f.evidence %}<p><strong>Evidence</strong></p><pre>{{ evidence_json(f.evidence) }}</pre>{% endif %}
+  </details>
+  {% else %}
+  <p>No findings.</p>
+  {% endfor %}
+
+  {% if report.check_errors %}
+  <h2>Checks that could not run</h2>
+  <ul>{% for cid, err in report.check_errors | dictsort %}<li><code>{{ cid }}</code>: {{ err }}</li>{% endfor %}</ul>
+  {% endif %}
+</main>
+</body>
+</html>

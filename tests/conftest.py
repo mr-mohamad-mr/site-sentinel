@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from site_sentinel.config import Settings
 from site_sentinel.db import Base, create_engine, create_session_factory
 from site_sentinel.engine.context import ScanContext
+from site_sentinel.engine.dns import StaticDnsResolver
 from site_sentinel.engine.http import PoliteClient
 from site_sentinel.engine.tls import TlsInfo
 
@@ -68,15 +69,26 @@ def tls_probe() -> FakeTlsProbe:
 
 
 @pytest.fixture
+def dns_zone() -> StaticDnsResolver:
+    """An empty in-memory zone; tests add the records they need."""
+    return StaticDnsResolver()
+
+
+@pytest.fixture
 def make_ctx(
-    client: PoliteClient, settings: Settings, tls_probe: FakeTlsProbe
+    client: PoliteClient, settings: Settings, tls_probe: FakeTlsProbe, dns_zone: StaticDnsResolver
 ) -> Callable[..., ScanContext]:
-    def _make(base_url: str = "https://example.com", now: datetime = FIXED_NOW) -> ScanContext:
+    def _make(
+        base_url: str = "https://example.com",
+        now: datetime = FIXED_NOW,
+        dns: StaticDnsResolver | None = None,
+    ) -> ScanContext:
         return ScanContext(
             base_url=base_url,
             client=client,
             settings=settings,
             tls_probe=tls_probe,
+            dns=dns or dns_zone,
             clock=lambda: now,
         )
 

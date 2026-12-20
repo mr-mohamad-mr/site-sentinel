@@ -12,6 +12,7 @@ from site_sentinel.checks import default_registry
 from site_sentinel.config import Settings
 from site_sentinel.db import Finding, Scan
 from site_sentinel.domain import ScanStatus, Severity, VerificationMethod
+from site_sentinel.engine.dns import StaticDnsResolver
 from site_sentinel.engine.http import PoliteClient
 from site_sentinel.scanning import ScanNotFoundError, ScanService
 from site_sentinel.targets import (
@@ -33,6 +34,7 @@ def _service(sessions: Sessions, settings: Settings, probe: FakeTlsProbe) -> Sca
         settings,
         client_factory=lambda s: PoliteClient(s, resolver=public_resolver),
         tls_probe_factory=lambda _s: probe,
+        dns_factory=lambda _s: StaticDnsResolver(),
     )
 
 
@@ -94,6 +96,8 @@ async def test_verified_target_scan_persists_findings(
         headers=[("Content-Type", "text/html"), ("Set-Cookie", "sessionid=x; Path=/")],
         text="<html></html>",
     )
+    # Everything else the probes ask for (robots.txt, exposure probes, ...) does not exist.
+    respx.route(host="example.com").respond(404)
     service = _service(session_factory, settings, tls_probe)
     scan_id = await service.enqueue(target_id)
     scan = await service.execute(scan_id)
@@ -108,8 +112,20 @@ async def test_verified_target_scan_persists_findings(
     assert {"headers.csp", "headers.framing", "tls.hsts", "cookies.attributes"} <= check_ids
     assert all(r.severity in set(Severity) for r in rows)
     assert all(r.evidence.get("value") != "x" for r in rows)
-    # Root was fetched once even though many checks inspected it.
-    assert respx.calls.call_count == 2  # proof file + root
+    # The plain root page was fetched once even though many checks inspected it
+    # (CORS probes send their own Origin header and TRACE/OPTIONS use other methods).
+    plain_root = [
+        c
+        for c in respx.calls
+        if c.request.method == "GET"
+        and c.request.url.path == "/"
+        and "origin" not in c.request.headers
+    ]
+    assert len(plain_root) == 1
+    assert scan.score is not None
+    assert scan.grade in {"A", "B", "C", "D", "F"}
+    assert scan.checks_run == sorted(scan.checks_run)
+    assert all(len(r.fingerprint) == 64 for r in rows)
 
 
 @respx.mock
