@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "allowScriptTags": false, "selfRequestsOnly": true}'>
+  <title>{% block title %}Dashboard{% endblock %} · SiteSentinel</title>
+  <link rel="stylesheet" href="/ui/static/app.css">
+  <script src="/ui/static/htmx.min.js" defer></script>
+</head>
+<body{% if csrf %} hx-headers='{"X-CSRF-Token": "{{ csrf }}"}'{% endif %}>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="site-header">
+    <a class="brand" href="/ui/projects">SiteSentinel</a>
+    {% if user %}
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="/ui/projects"{% if nav == 'projects' %} aria-current="page"{% endif %}>Projects</a></li>
+        <li><a href="/ui/settings"{% if nav == 'settings' %} aria-current="page"{% endif %}>Account</a></li>
+        <li>
+          <form method="post" action="/ui/logout" class="inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf }}">
+            <button type="submit" class="link">Sign out ({{ user.email }})</button>
+          </form>
+        </li>
+      </ul>
+    </nav>
+    {% endif %}
+  </header>
+  <main id="main" tabindex="-1">
+    {% if flash %}
+    <p class="flash flash-{{ flash.kind }}" role="{{ 'alert' if flash.kind == 'error' else 'status' }}">{{ flash.text }}</p>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="site-footer">
+    <p>SiteSentinel scans only targets whose ownership you have proven. Passive checks, polite rate limits.</p>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% set nav = 'projects' %}
+{% block title %}Scan #{{ scan.id }}{% endblock %}
+{% block content %}
+<nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/ui/projects">Projects</a></li><li><a href="/ui/targets/{{ target.id }}">{{ target.hostname }}</a></li><li aria-current="page">Scan #{{ scan.id }}</li></ol></nav>
+<h1>Scan #{{ scan.id }} <span class="muted wrap">{{ target.base_url }}</span></h1>
+
+{% include "_scan_status.html" %}
+
+{% if scan.status.value == 'succeeded' %}
+<section aria-labelledby="summary-h" class="summary">
+  <h2 id="summary-h">Summary</h2>
+  <p class="big-grade"><span class="grade grade-{{ scan.grade|lower }} large" aria-label="Overall grade {{ scan.grade }}">{{ scan.grade }}</span>
+    <span>{{ scan.score }}/100 · {{ total_findings }} finding{{ '' if total_findings == 1 else 's' }}</span></p>
+  <ul class="counts" aria-label="Findings by severity">
+    {% for name in all_severities %}<li><span class="sev sev-{{ name }}">{{ name }}</span> {{ counts[name] }}</li>{% endfor %}
+  </ul>
+  <p>Finished {{ scan.finished_at|when }}. Reports:
+    <a href="/api/v1/scans/{{ scan.id }}/report?format=html">HTML</a> ·
+    <a href="/api/v1/scans/{{ scan.id }}/report?format=sarif">SARIF</a> ·
+    <a href="/api/v1/scans/{{ scan.id }}/report?format=json">JSON</a></p>
+  {% if categories %}
+  <table>
+    <caption>Grade per category</caption>
+    <thead><tr><th scope="col">Category</th><th scope="col">Grade</th><th scope="col">Score</th></tr></thead>
+    <tbody>
+    {% for name, data in categories %}
+      <tr><th scope="row">{{ name }}</th><td><span class="grade grade-{{ data.grade|lower }}">{{ data.grade }}</span></td><td>{{ data.score }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if scan.check_errors %}
+  <p class="flash flash-error" role="alert">{{ scan.check_errors|length }} check(s) could not run:
+    {% for check_id, err in scan.check_errors.items() %}<code>{{ check_id }}</code>{{ ', ' if not loop.last }}{% endfor %}</p>
+  {% endif %}
+</section>
+
+<section aria-labelledby="diff-h">
+  <h2 id="diff-h">Changes since the previous scan</h2>
+  {% if base %}
+    <p>Compared with <a href="/ui/scans/{{ base.id }}">scan #{{ base.id }}</a>: <strong>{{ diff.new|length }}</strong> new, <strong>{{ diff.fixed|length }}</strong> fixed, {{ diff.unchanged|length }} unchanged.</p>
+    {% if diff.new %}<h3>New</h3><ul>{% for f in diff.new %}<li><span class="sev sev-{{ f.severity.value }}">{{ f.severity.value }}</span> {{ f.title }}</li>{% endfor %}</ul>{% endif %}
+    {% if diff.fixed %}<h3>Fixed</h3><ul>{% for f in diff.fixed %}<li><span class="sev sev-{{ f.severity.value }}">{{ f.severity.value }}</span> {{ f.title }}</li>{% endfor %}</ul>{% endif %}
+  {% else %}<p>This is the first successful scan of this target.</p>{% endif %}
+</section>
+
+<section aria-labelledby="findings-h" id="findings">
+  <h2 id="findings-h">Findings</h2>
+  <form method="get" action="/ui/scans/{{ scan.id }}" class="row" hx-boost="true" hx-target="#findings" hx-select="#findings" hx-swap="outerHTML">
+    <label for="severity">Severity</label>
+    <select id="severity" name="severity">
+      <option value="">all</option>
+      {% for name in all_severities %}<option value="{{ name }}"{% if name == sev %} selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    <label for="category">Category</label>
+    <select id="category" name="category">
+      <option value="">all</option>
+      {% for name in all_categories %}<option value="{{ name }}"{% if name == cat %} selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    <button type="submit" class="secondary">Filter</button>
+  </form>
+  {% if findings %}
+  <p class="muted">{{ findings|length }} shown</p>
+  <ul class="findings">
+    {% for f in findings %}
+    <li>
+      <details>
+        <summary><span class="sev sev-{{ f.severity.value }}">{{ f.severity.value }}</span> {{ f.title }} <span class="muted">({{ f.check_id }})</span></summary>
+        <dl>
+          <dt>Where</dt><dd class="wrap"><code>{{ f.url }}</code></dd>
+          <dt>Category</dt><dd>{{ f.category.value }}</dd>
+          {% if f.cwe or f.owasp %}<dt>Mapping</dt><dd>{% if f.cwe %}CWE-{{ f.cwe }}{% endif %}{% if f.cwe and f.owasp %} · {% endif %}{{ f.owasp or '' }}</dd>{% endif %}
+          <dt>Evidence</dt><dd><pre><code>{{ f.evidence|pretty }}</code></pre></dd>
+          <dt>How to fix</dt><dd>{{ f.remediation }}</dd>
+        </dl>
+      </details>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p>No findings match{{ ' these filters' if sev or cat else '' }}.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

@@ -6,7 +6,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, Request, Response, status
 
-from site_sentinel.api.deps import ERROR_RESPONSES, SESSION_COOKIE, DbDep, PrincipalDep, ServicesDep
+from site_sentinel.api.deps import (
+    ERROR_RESPONSES,
+    SESSION_COOKIE,
+    DbDep,
+    PrincipalDep,
+    ServicesDep,
+    set_session_cookie,
+)
 from site_sentinel.api.errors import ApiError
 from site_sentinel.api.schemas import (
     ApiKeyCreated,
@@ -50,15 +57,7 @@ async def login(
     services.login_throttle.reset(key)
     grant = await auth.create_session(user)
     settings = services.settings
-    response.set_cookie(
-        SESSION_COOKIE,
-        grant.token,
-        max_age=settings.session_ttl_hours * 3600,
-        httponly=True,
-        secure=settings.session_cookie_secure,
-        samesite="lax",
-        path="/",
-    )
+    set_session_cookie(response, settings, grant.token)
     return LoginOut(
         user=UserOut.model_validate(user),
         csrf_token=csrf_token_for(grant.token, settings.secret_key.get_secret_value()),

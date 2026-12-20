@@ -39,9 +39,19 @@ Status legend: `[x]` done and verified, `[ ]` not started. Test counts are exact
 - Result: **300 passed**, coverage 96.80%, ruff clean, ruff format clean, mypy strict clean
   (90 files).
 
-## Stage 3 — Dashboard UI  `[ ]`
-Server-rendered Jinja2 + htmx: targets, verification, scans, findings with evidence and
-remediation, history, settings. Accessible, escaped, CSRF-protected.
+## Stage 3 — Dashboard UI  `[x]` (2026-12-20)
+- Server-rendered Jinja2 (auto-escape, no `|safe`) + vendored htmx 2.0.4 under `/ui`: sign-in,
+  projects, targets with DNS/file ownership instructions and verify buttons, scheduled re-scans,
+  scan queueing, scan detail (grades per category, diff vs previous scan, severity/category
+  filters, findings with evidence + remediation, report links), scan-status polling fragment,
+  members (RBAC), notification channels, API keys (shown once).
+- Security: session-bound HMAC CSRF token + Origin/Referer check on every POST, pre-session
+  nonce for login CSRF, signed flash cookie, strict CSP (no inline script/style), viewers get
+  403 and strangers 404, secrets rendered once and never put in cookies/URLs.
+- Accessibility: skip link, landmarks, `aria-current`, labelled forms, live regions, text next
+  to every colour, focus-visible, reduced motion, light/dark.
+- Bug fixed: `sentinel db upgrade` crashed (nested event loop); regression test added.
+- Result: **315 passed**, coverage 96.96%, ruff + format + mypy strict clean (95 files).
 
 ## Stage 4 — Hardening, packaging, docs, CI, publish  `[ ]`
 Unit + integration + API + e2e against a deliberately weak demo app, demo seed command,

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% set nav = 'projects' %}
+{% block title %}{{ project.name }}{% endblock %}
+{% block content %}
+<nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/ui/projects">Projects</a></li><li aria-current="page">{{ project.name }}</li></ol></nav>
+<h1>{{ project.name }}</h1>
+<p class="tabs"><a href="/ui/projects/{{ project.id }}" aria-current="page">Targets</a> · <a href="/ui/projects/{{ project.id }}/settings">Members &amp; notifications</a> · <span class="muted">role: {{ role }}</span></p>
+
+{% if targets %}
+<table>
+  <caption class="visually-hidden">Targets in {{ project.name }}</caption>
+  <thead><tr><th scope="col">Target</th><th scope="col">Ownership</th><th scope="col">Latest scan</th><th scope="col">Grade</th></tr></thead>
+  <tbody>
+  {% for t in targets %}
+    {% set scan = latest[t.id] %}
+    <tr>
+      <th scope="row"><a href="/ui/targets/{{ t.id }}">{{ t.base_url }}</a></th>
+      <td>{% if t.is_verified %}<span class="badge ok">Verified</span>{% else %}<span class="badge warn">Not verified</span>{% endif %}</td>
+      <td>{% if scan %}<a href="/ui/scans/{{ scan.id }}">#{{ scan.id }} · {{ scan.status.value }}</a>{% else %}none yet{% endif %}</td>
+      <td>{% if scan and scan.grade %}<span class="grade grade-{{ scan.grade|lower }}">{{ scan.grade }}</span> <span class="muted">{{ scan.score }}/100</span>{% else %}–{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No targets yet.</p>
+{% endif %}
+
+{% if role == 'owner' %}
+<h2 id="add-target">Add a target</h2>
+<form method="post" action="/ui/projects/{{ project.id }}/targets" class="stack narrow" aria-labelledby="add-target">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <label for="url">Site URL</label>
+  <input id="url" name="url" type="url" spellcheck="false" required placeholder="https://example.com" autocomplete="off" aria-describedby="url-help">
+  <p id="url-help" class="muted">You will be asked to prove you own it (DNS TXT record or a file on the site) before any scan runs.</p>
+  <button type="submit">Add target</button>
+</form>
+<h2>Danger zone</h2>
+<form method="post" action="/ui/projects/{{ project.id }}/delete" class="inline" hx-boost="true" hx-confirm="Delete this project, its targets and all scan history?">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <button type="submit" class="danger">Delete project</button>
+</form>
+{% endif %}
+{% endblock %}

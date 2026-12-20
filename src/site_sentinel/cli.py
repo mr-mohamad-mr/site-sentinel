@@ -338,7 +338,8 @@ async def _dispatch(args: argparse.Namespace, deps: CliDeps, out: TextIO, err: T
         return await _worker(args, err)
     if args.command == "user":
         return await _create_user(args, deps, err)
-    return _db_upgrade(err)
+    # Alembic's env.py starts its own event loop, so it must run off this one.
+    return await asyncio.to_thread(_db_upgrade, err)
 
 
 def main(

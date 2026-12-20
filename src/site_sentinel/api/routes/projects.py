@@ -148,7 +148,7 @@ async def remove_member(
 # ---------------------------------------------------------------- notifications
 
 
-def _validate_destination(body: NotificationIn, *, production: bool) -> str:
+def validate_destination(body: NotificationIn, *, production: bool) -> str:
     destination = body.destination.strip()
     if body.kind is NotificationKind.EMAIL:
         try:
@@ -188,7 +188,7 @@ async def create_notification(
     services: ServicesDep,
 ) -> NotificationCreated:
     await require_project_role(db, services, principal.user, project_id, Role.OWNER)
-    destination = _validate_destination(body, production=services.settings.is_production)
+    destination = validate_destination(body, production=services.settings.is_production)
     secret = secrets.token_urlsafe(32) if body.kind is NotificationKind.WEBHOOK else None
     channel = NotificationChannel(
         project_id=project_id,

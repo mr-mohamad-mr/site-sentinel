@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% set nav = 'settings' %}
+{% block title %}Account{% endblock %}
+{% block content %}
+<h1>Account</h1>
+<p>Signed in as <strong>{{ user.email }}</strong>.</p>
+
+<h2>API keys</h2>
+<p>Use a key with the REST API (<code>X-API-Key</code>) or the CLI. Only a hash is stored, so a key is shown once.</p>
+{% if new_key %}
+<div class="flash flash-success" role="status">
+  <p>New API key. Copy it now; it is not shown again.</p>
+  <p><code>{{ new_key }}</code></p>
+</div>
+{% endif %}
+{% if keys %}
+<table>
+  <caption class="visually-hidden">Your API keys</caption>
+  <thead><tr><th scope="col">Name</th><th scope="col">Prefix</th><th scope="col">Last used</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+  <tbody>
+  {% for k in keys %}
+    <tr>
+      <th scope="row">{{ k.name }}</th><td><code>ss_{{ k.prefix }}</code></td>
+      <td>{{ k.last_used_at|when }}</td>
+      <td>{{ 'revoked' if k.revoked_at else 'active' }}</td>
+      <td>{% if not k.revoked_at %}
+        <form method="post" action="/ui/settings/api-keys/{{ k.id }}/revoke" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <button type="submit" class="danger small" aria-label="Revoke key {{ k.name }}">Revoke</button>
+        </form>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p>No keys yet.</p>{% endif %}
+<h3 id="new-key">Create a key</h3>
+<form method="post" action="/ui/settings/api-keys" class="stack narrow" aria-labelledby="new-key">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <label for="key-name">Name (e.g. “GitHub Actions”)</label>
+  <input id="key-name" name="name" required maxlength="100" autocomplete="off">
+  <button type="submit">Create key</button>
+</form>
+{% endblock %}

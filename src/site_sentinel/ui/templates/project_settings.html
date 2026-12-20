@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% set nav = 'projects' %}
+{% block title %}{{ project.name }} settings{% endblock %}
+{% block content %}
+<nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/ui/projects">Projects</a></li><li><a href="/ui/projects/{{ project.id }}">{{ project.name }}</a></li><li aria-current="page">Settings</li></ol></nav>
+<h1>{{ project.name }}: members &amp; notifications</h1>
+
+{% if new_secret %}
+<div class="flash flash-success" role="status">
+  <p>Webhook added. Copy the signing secret now; it is not shown again.</p>
+  <p><code>{{ new_secret }}</code></p>
+</div>
+{% endif %}
+
+<h2>Members</h2>
+<table>
+  <caption class="visually-hidden">Project members</caption>
+  <thead><tr><th scope="col">E-mail</th><th scope="col">Role</th>{% if role == 'owner' %}<th scope="col">Actions</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for m in members %}
+    <tr>
+      <th scope="row">{{ m.email }}</th><td>{{ m.role }}</td>
+      {% if role == 'owner' %}
+      <td>
+        <form method="post" action="/ui/projects/{{ project.id }}/members/{{ m.user_id }}/remove" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <button type="submit" class="danger small" aria-label="Remove {{ m.email }}">Remove</button>
+        </form>
+      </td>
+      {% endif %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if role == 'owner' %}
+<h3 id="add-member">Add or change a member</h3>
+<form method="post" action="/ui/projects/{{ project.id }}/members" class="stack narrow" aria-labelledby="add-member">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <label for="member-email">E-mail of an existing user</label>
+  <input id="member-email" name="email" type="email" spellcheck="false" autocomplete="off" required>
+  <label for="member-role">Role</label>
+  <select id="member-role" name="role"><option value="viewer">viewer (read only)</option><option value="owner">owner</option></select>
+  <button type="submit">Save member</button>
+</form>
+{% endif %}
+
+<h2>Notifications</h2>
+{% if not smtp_enabled %}<p class="muted">E-mail channels are stored but not sent until SMTP is configured (<code>SENTINEL_SMTP_HOST</code>, <code>SENTINEL_SMTP_FROM</code>).</p>{% endif %}
+{% if channels %}
+<table>
+  <caption class="visually-hidden">Notification channels</caption>
+  <thead><tr><th scope="col">Type</th><th scope="col">Destination</th><th scope="col">From severity</th>{% if role == 'owner' %}<th scope="col">Actions</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for c in channels %}
+    <tr>
+      <td>{{ c.kind.value }}</td><td class="wrap">{{ c.destination }}</td><td>{{ c.min_severity.value }}</td>
+      {% if role == 'owner' %}
+      <td>
+        <form method="post" action="/ui/projects/{{ project.id }}/notifications/{{ c.id }}/delete" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <button type="submit" class="danger small" aria-label="Remove {{ c.kind.value }} channel {{ c.destination }}">Remove</button>
+        </form>
+      </td>
+      {% endif %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p>No channels yet.</p>{% endif %}
+{% if role == 'owner' %}
+<h3 id="add-channel">Add a channel</h3>
+<form method="post" action="/ui/projects/{{ project.id }}/notifications" class="stack narrow" aria-labelledby="add-channel">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <label for="kind">Type</label>
+  <select id="kind" name="kind"><option value="webhook">Webhook (HMAC-signed)</option><option value="email">E-mail</option></select>
+  <label for="destination">Destination (https URL or e-mail)</label>
+  <input id="destination" name="destination" spellcheck="false" autocomplete="off" required maxlength="2048">
+  <label for="min_severity">Notify from severity</label>
+  <select id="min_severity" name="min_severity">
+    {% for s in severities %}<option value="{{ s }}"{% if s == 'medium' %} selected{% endif %}>{{ s }}</option>{% endfor %}
+  </select>
+  <button type="submit">Add channel</button>
+</form>
+{% endif %}
+{% endblock %}

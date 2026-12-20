@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% set nav = 'projects' %}
+{% block title %}{{ target.base_url }}{% endblock %}
+{% block content %}
+<nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/ui/projects">Projects</a></li><li><a href="/ui/projects/{{ project.id }}">{{ project.name }}</a></li><li aria-current="page">{{ target.hostname }}</li></ol></nav>
+<h1 class="wrap">{{ target.base_url }}</h1>
+<p>
+  {% if target.is_verified %}<span class="badge ok">Ownership verified</span>
+  <span class="muted">via {{ target.verification_method.value if target.verification_method else 'unknown' }}, {{ target.verified_at|when }}</span>
+  {% else %}<span class="badge warn">Ownership not verified</span> <span class="muted">Scans are refused until you prove ownership.</span>{% endif %}
+</p>
+
+{% if role == 'owner' %}
+  {% if verification %}
+  <section aria-labelledby="verify-h">
+    <h2 id="verify-h">Prove ownership</h2>
+    <p>Do <strong>one</strong> of the following, then press the matching button.</p>
+    <h3>Option 1: DNS TXT record</h3>
+    <dl>
+      <dt>Name</dt><dd><code>{{ verification.dns_name }}</code></dd>
+      <dt>Value</dt><dd><code>{{ verification.dns_value }}</code></dd>
+    </dl>
+    <form method="post" action="/ui/targets/{{ target.id }}/verify" class="inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="method" value="dns_txt">
+      <button type="submit">Check DNS record</button>
+    </form>
+    <h3>Option 2: well-known file</h3>
+    <p>Serve this exact text at <code class="wrap">{{ verification.file_url }}</code> (no redirects to another host):</p>
+    <pre><code>{{ verification.file_content }}</code></pre>
+    <form method="post" action="/ui/targets/{{ target.id }}/verify" class="inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="method" value="well_known_file">
+      <button type="submit">Check file</button>
+    </form>
+  </section>
+  {% endif %}
+  {% if target.is_verified %}
+  <section aria-labelledby="actions-h">
+    <h2 id="actions-h">Actions</h2>
+    <form method="post" action="/ui/targets/{{ target.id }}/scans" class="inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <button type="submit">Scan now</button>
+    </form>
+    <form method="post" action="/ui/targets/{{ target.id }}/schedule" class="row">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <label for="hours">Re-scan every (hours, empty = off)</label>
+      <input id="hours" name="hours" type="number" min="1" max="8760" inputmode="numeric" value="{{ target.scan_interval_hours or '' }}">
+      <button type="submit" class="secondary">Save schedule</button>
+    </form>
+    <p class="muted">Next scheduled scan: {{ target.next_scan_at|when if target.next_scan_at else 'not scheduled' }}</p>
+    <form method="post" action="/ui/targets/{{ target.id }}/revoke" class="inline" hx-boost="true" hx-confirm="Revoke verification? Scans stop until ownership is proven again.">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <button type="submit" class="secondary">Revoke verification</button>
+    </form>
+  </section>
+  {% endif %}
+{% endif %}
+
+<h2>Scan history</h2>
+{% if scans %}
+<table>
+  <caption class="visually-hidden">Scans of {{ target.base_url }}, newest first</caption>
+  <thead><tr><th scope="col">Scan</th><th scope="col">Status</th><th scope="col">Started</th><th scope="col">Grade</th><th scope="col">Score</th></tr></thead>
+  <tbody>
+  {% for s in scans %}
+    <tr>
+      <th scope="row"><a href="/ui/scans/{{ s.id }}">#{{ s.id }}</a></th>
+      <td>{{ s.status.value }}</td>
+      <td>{{ (s.started_at or s.created_at)|when }}</td>
+      <td>{% if s.grade %}<span class="grade grade-{{ s.grade|lower }}">{{ s.grade }}</span>{% else %}–{% endif %}</td>
+      <td>{{ s.score if s.score is not none else '–' }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="pager">
+  {% if page > 1 %}<a href="/ui/targets/{{ target.id }}?page={{ page - 1 }}">Newer</a>{% endif %}
+  {% if has_next %}<a href="/ui/targets/{{ target.id }}?page={{ page + 1 }}">Older</a>{% endif %}
+  <span class="muted">{{ total }} scan{{ '' if total == 1 else 's' }}</span>
+</p>
+{% else %}<p>No scans yet.</p>{% endif %}
+
+{% if role == 'owner' %}
+<h2>Danger zone</h2>
+<form method="post" action="/ui/targets/{{ target.id }}/delete" class="inline" hx-boost="true" hx-confirm="Delete this target and all of its scans?">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <button type="submit" class="danger">Delete target</button>
+</form>
+{% endif %}
+{% endblock %}

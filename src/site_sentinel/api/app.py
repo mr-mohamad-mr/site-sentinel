@@ -11,6 +11,8 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI, Request, Response
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from site_sentinel import __version__
 from site_sentinel.api.deps import AppServices, ServicesDep
@@ -20,6 +22,9 @@ from site_sentinel.api.schemas import CheckInfo, Health
 from site_sentinel.checks import default_registry
 from site_sentinel.config import get_settings
 from site_sentinel.db.session import create_engine, create_session_factory
+from site_sentinel.ui import router as ui_router
+from site_sentinel.ui.support import LoginRequiredError
+from site_sentinel.ui.templating import STATIC_DIR
 
 __all__ = ["app", "create_app"]
 
@@ -33,6 +38,11 @@ SECURITY_HEADERS = {
 }
 _API_CSP = "default-src 'none'; frame-ancestors 'none'"
 _DOCS_PATHS = ("/docs", "/redoc")
+# The dashboard ships its own scripts and styles (no CDN, no inline code), so a strict CSP holds.
+_UI_CSP = (
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
+    "connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+)
 
 
 async def security_headers(
@@ -45,6 +55,8 @@ async def security_headers(
     if path.startswith("/api/"):
         response.headers.setdefault("Cache-Control", "no-store")
         response.headers.setdefault("Content-Security-Policy", _API_CSP)
+    if path.startswith("/ui"):
+        response.headers.setdefault("Content-Security-Policy", _UI_CSP)
     if not path.startswith(_DOCS_PATHS) and request.url.scheme == "https":
         response.headers.setdefault(
             "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
@@ -53,6 +65,15 @@ async def security_headers(
 
 
 meta_router = APIRouter(tags=["meta"])
+
+
+@meta_router.get("/", include_in_schema=False)
+def root() -> RedirectResponse:
+    return RedirectResponse("/ui/projects", status_code=303)
+
+
+async def _login_required(_request: Request, _exc: Exception) -> RedirectResponse:
+    return RedirectResponse("/ui/login", status_code=303)
 
 
 @meta_router.get("/healthz")
@@ -97,9 +118,12 @@ def create_app(services: AppServices | None = None) -> FastAPI:
     if services is not None:
         app.state.services = services
     install_error_handlers(app)
+    app.add_exception_handler(LoginRequiredError, _login_required)
     app.middleware("http")(security_headers)
     for router in (meta_router, auth.router, projects.router, targets.router, scans.router):
         app.include_router(router)
+    app.include_router(ui_router)
+    app.mount("/ui/static", StaticFiles(directory=STATIC_DIR), name="ui-static")
     return app
 
 

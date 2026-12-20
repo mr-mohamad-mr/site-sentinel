@@ -28,8 +28,14 @@ from site_sentinel.api.schemas import (
 )
 from site_sentinel.db.base import utcnow
 from site_sentinel.db.models import Scan, Target
-from site_sentinel.domain import Role, ScanStatus
-from site_sentinel.targets.service import TargetService, VerificationFailedError
+from site_sentinel.domain import Role
+from site_sentinel.scanning import ScanAlreadyActiveError
+from site_sentinel.scanning import queue_scan as enqueue_scan
+from site_sentinel.targets.service import (
+    TargetNotVerifiedError,
+    TargetService,
+    VerificationFailedError,
+)
 from site_sentinel.urls import InvalidTargetURLError
 from site_sentinel.verification.service import (
     OwnershipVerifier,
@@ -166,20 +172,14 @@ async def queue_scan(
     target_id: TargetId, principal: PrincipalDep, db: DbDep, services: ServicesDep
 ) -> ScanOut:
     target, _role = await require_target(db, services, principal.user, target_id, Role.OWNER)
-    if not target.is_verified:
-        raise ApiError(409, "target_not_verified", "prove ownership of the target before scanning")
-    active = await db.scalar(
-        select(Scan.id).where(
-            Scan.target_id == target.id,
-            Scan.status.in_([ScanStatus.QUEUED, ScanStatus.RUNNING]),
-        )
-    )
-    if active is not None:
-        raise ApiError(409, "scan_in_progress", f"scan {active} is already queued or running")
-    scan = Scan(target_id=target.id, status=ScanStatus.QUEUED)
-    db.add(scan)
-    await db.flush()
-    await db.refresh(scan)
+    try:
+        scan = await enqueue_scan(db, target)
+    except TargetNotVerifiedError:
+        raise ApiError(
+            409, "target_not_verified", "prove ownership of the target before scanning"
+        ) from None
+    except ScanAlreadyActiveError as exc:
+        raise ApiError(409, "scan_in_progress", str(exc)) from None
     return ScanOut.model_validate(scan)
 
 

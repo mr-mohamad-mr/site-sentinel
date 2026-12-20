@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% set nav = 'projects' %}
+{% block title %}Projects{% endblock %}
+{% block content %}
+<h1>Projects</h1>
+{% if projects %}
+<table>
+  <caption class="visually-hidden">Your projects</caption>
+  <thead><tr><th scope="col">Project</th><th scope="col">Targets</th><th scope="col">Your role</th></tr></thead>
+  <tbody>
+  {% for item in projects %}
+    <tr>
+      <th scope="row"><a href="/ui/projects/{{ item.project.id }}">{{ item.project.name }}</a></th>
+      <td>{{ item.targets }}</td>
+      <td>{{ item.role }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No projects yet. A project groups the sites you want to monitor.</p>
+{% endif %}
+<h2 id="new-project">New project</h2>
+<form method="post" action="/ui/projects" class="stack narrow" aria-labelledby="new-project">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <label for="name">Name</label>
+  <input id="name" name="name" required maxlength="120" autocomplete="off">
+  <button type="submit">Create project</button>
+</form>
+{% endblock %}

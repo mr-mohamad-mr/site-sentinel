@@ -1,0 +1,9 @@
+<div id="scan-status" class="status-box"{% if active %} hx-get="/ui/scans/{{ scan.id }}/status" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %} role="status" aria-live="polite">
+  {% if active %}
+    Scan {{ scan.status.value }}…{% if scan.status.value == 'queued' %} waiting for the worker.{% endif %} This page updates by itself.
+  {% elif scan.status.value == 'failed' %}
+    Scan failed. {{ scan.error or '' }}
+  {% else %}
+    Scan finished.
+  {% endif %}
+</div>

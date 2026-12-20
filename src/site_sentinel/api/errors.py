@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 __all__ = ["ApiError", "install_error_handlers"]
@@ -48,15 +48,30 @@ def _body(code: str, message: str, details: list[dict[str, Any]] | None = None) 
     return {"error": error}
 
 
-async def _api_error(_request: Request, exc: Exception) -> JSONResponse:
+def _ui_error(request: Request, status_code: int, message: str) -> Response | None:
+    """Dashboard routes answer with a small HTML page instead of the JSON envelope."""
+    if not request.url.path.startswith("/ui"):
+        return None
+    from site_sentinel.ui.templating import error_page  # noqa: PLC0415 - avoids an import cycle
+
+    return error_page(request, status_code, message)
+
+
+async def _api_error(request: Request, exc: Exception) -> Response:
     assert isinstance(exc, ApiError)  # noqa: S101 - registered for ApiError only
+    page = _ui_error(request, exc.status_code, exc.message)
+    if page is not None:
+        return page
     return JSONResponse(
         _body(exc.code, exc.message, exc.details), status_code=exc.status_code, headers=exc.headers
     )
 
 
-async def _validation_error(_request: Request, exc: Exception) -> JSONResponse:
+async def _validation_error(request: Request, exc: Exception) -> Response:
     assert isinstance(exc, RequestValidationError)  # noqa: S101
+    page = _ui_error(request, 422, "That request was not valid.")
+    if page is not None:
+        return page
     details = [
         {"field": ".".join(str(p) for p in err.get("loc", ())), "message": err.get("msg", "")}
         for err in exc.errors()
@@ -64,8 +79,11 @@ async def _validation_error(_request: Request, exc: Exception) -> JSONResponse:
     return JSONResponse(_body("validation_error", "request validation failed", details), 422)
 
 
-async def _http_error(_request: Request, exc: Exception) -> JSONResponse:
+async def _http_error(request: Request, exc: Exception) -> Response:
     assert isinstance(exc, StarletteHTTPException)  # noqa: S101
+    page = _ui_error(request, exc.status_code, "There is nothing here.")
+    if page is not None:
+        return page
     code = _HTTP_CODES.get(exc.status_code, "error")
     return JSONResponse(
         _body(code, str(exc.detail)), status_code=exc.status_code, headers=exc.headers

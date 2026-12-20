@@ -187,6 +187,19 @@ def test_checks_listing_and_version(capsys: pytest.CaptureFixture[str]) -> None:
     assert "sentinel 0.1.0" in capsys.readouterr().out
 
 
+def test_db_upgrade_command_runs_through_main(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: the sub-command used to fail with "asyncio.run() cannot be called from a
+    running event loop" because it was dispatched from inside the CLI's own loop."""
+    db = tmp_path / "upgrade.db"
+    monkeypatch.setenv("SENTINEL_DATABASE_URL", f"sqlite+aiosqlite:///{db}")
+    err = io.StringIO()
+    assert main(["db", "upgrade"], stderr=err) == EXIT_OK
+    assert "latest migration" in err.getvalue()
+    assert db.exists()
+
+
 def test_user_create(monkeypatch: pytest.MonkeyPatch) -> None:
     from site_sentinel.cli import _db_upgrade  # noqa: PLC0415
 

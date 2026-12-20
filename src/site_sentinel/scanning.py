@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from site_sentinel.checks.registry import CheckRegistry, default_registry
 from site_sentinel.config import Settings
 from site_sentinel.db.base import utcnow
-from site_sentinel.db.models import Finding, Scan
+from site_sentinel.db.models import Finding, Scan, Target
 from site_sentinel.diffing import ScanDiff, diff_findings
 from site_sentinel.domain import ScanStatus
 from site_sentinel.engine.dns import DnspythonResolver, DnsResolver
@@ -27,6 +27,7 @@ __all__ = [
     "ScanNotFoundError",
     "ScanService",
     "previous_scan",
+    "queue_scan",
     "scan_diff",
 ]
 
@@ -84,6 +85,24 @@ async def scan_diff(session: AsyncSession, base: Scan | None, head: Scan) -> Sca
     return diff_findings(await findings(base), await findings(head))
 
 
+async def queue_scan(session: AsyncSession, target: Target) -> Scan:
+    """Queue a scan of a verified target; refuses duplicates while one is queued or running."""
+    TargetService.require_verified(target)
+    active = await session.scalar(
+        select(Scan.id).where(
+            Scan.target_id == target.id,
+            Scan.status.in_([ScanStatus.QUEUED, ScanStatus.RUNNING]),
+        )
+    )
+    if active is not None:
+        raise ScanAlreadyActiveError(f"scan {active} is already queued or running")
+    scan = Scan(target_id=target.id, status=ScanStatus.QUEUED)
+    session.add(scan)
+    await session.flush()
+    await session.refresh(scan)
+    return scan
+
+
 class ScanService:
     def __init__(  # noqa: PLR0913 - each collaborator is injectable for tests
         self,
@@ -107,18 +126,7 @@ class ScanService:
     async def enqueue(self, target_id: int) -> int:
         async with self._sessions() as session, session.begin():
             target = await TargetService(session, self._settings).get(target_id)
-            TargetService.require_verified(target)
-            active = await session.scalar(
-                select(Scan.id).where(
-                    Scan.target_id == target.id,
-                    Scan.status.in_([ScanStatus.QUEUED, ScanStatus.RUNNING]),
-                )
-            )
-            if active is not None:
-                raise ScanAlreadyActiveError(f"scan {active} is already queued or running")
-            scan = Scan(target_id=target.id, status=ScanStatus.QUEUED)
-            session.add(scan)
-            await session.flush()
+            scan = await queue_scan(session, target)
             return scan.id
 
     async def execute(self, scan_id: int, *, only: Iterable[str] | None = None) -> Scan:

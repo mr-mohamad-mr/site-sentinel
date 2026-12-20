@@ -40,3 +40,24 @@
 - Not run here: PostgreSQL/asyncpg, Redis (not used), Docker, Python 3.11/3.13 — verified in
   GitHub Actions in stage 4. No real external hosts in tests (respx, StaticDnsResolver).
 - Result: 300 passed, coverage 96.80%, ruff + format + mypy strict clean.
+
+## 2026-12-20 — Stage 3
+- Skills applied (fresh index, installed outside the repo): htmx (Mindrally/skills),
+  frontend-ui-engineering (addyosmani/agent-skills), accessibility (addyosmani/web-quality-skills),
+  web-design-guidelines (vercel-labs/agent-skills), frontend-design (anthropics/skills),
+  hunt-ssti (elementalsouls/Claude-BugHunter), better-auth security (better-auth/skills, principles only).
+- Decision: UI calls the same services/RBAC helpers as the REST API (no HTTP self-calls); `ui/`
+  routes are excluded from OpenAPI. Forms are plain POST + redirect (works without JS); htmx only
+  enhances (status polling, boosted filter, confirms).
+- Decision: htmx vendored (no CDN) so the CSP stays `script-src 'self'`; htmx eval/script tags off.
+- Decision: no python-multipart dependency; urlencoded forms are parsed (64 KB cap) by hand.
+- Decision: one-time secrets (API key, webhook secret) are rendered in the POST response, never
+  redirected through a cookie or URL; flash messages use an HMAC-signed cookie.
+- Refactor: `scanning.queue_scan` shared by API and UI; `set_session_cookie` shared; added `uvicorn` dependency.
+- Bug found by the live smoke run: `sentinel db upgrade` raised "asyncio.run() cannot be called
+  from a running event loop" (the unit test called it outside the loop). Fixed with
+  `asyncio.to_thread`; regression test goes through `main()`.
+- Not run here: real browser / Lighthouse / axe (no browser in the sandbox) — accessibility was
+  built to the skill's checklist and checked through HTML assertions only; verify with axe in
+  stage 4 if possible. PostgreSQL, Docker, Python 3.11/3.13 still pending GitHub Actions.
+- Result: 315 passed, coverage 96.96%, ruff + format + mypy strict clean.
