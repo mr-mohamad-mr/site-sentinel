@@ -1,0 +1,100 @@
+# SiteSentinel demo stack: api + worker + PostgreSQL + a deliberately weak demo target.
+#
+#   cp .env.example .env        # optional: change the demo passwords
+#   docker compose up --build --wait
+#   docker compose run --rm seed
+#   open http://127.0.0.1:8000/ui   (demo@example.com / the SENTINEL_DEMO_PASSWORD you set)
+#
+# This is a DEVELOPMENT/DEMO stack: it enables private-network targets so the scanner can reach
+# the demo target, and all ports are bound to 127.0.0.1. For a real deployment see
+# "Deploying" in the README. Redis is not part of the stack: the queue is DB-backed.
+
+x-sentinel-env: &sentinel-env
+  SENTINEL_ENVIRONMENT: development
+  SENTINEL_DATABASE_URL: postgresql+asyncpg://sentinel:${POSTGRES_PASSWORD:-sentinel-demo-password}@db:5432/sentinel
+  SENTINEL_SECRET_KEY: ${SENTINEL_SECRET_KEY:-demo-only-secret-key-change-me-0123456789}
+  SENTINEL_ALLOW_PRIVATE_TARGETS: "true"
+  SENTINEL_SESSION_COOKIE_SECURE: "false" # plain http on localhost only
+
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  read_only: true
+  tmpfs: [/tmp]
+
+services:
+  db:
+    image: postgres:16.6-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sentinel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sentinel-demo-password}
+      POSTGRES_DB: sentinel
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sentinel -d sentinel"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  migrate:
+    build: .
+    <<: *hardening
+    environment: *sentinel-env
+    command: ["sentinel", "db", "upgrade"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: .
+    <<: *hardening
+    restart: unless-stopped
+    environment: *sentinel-env
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    build: .
+    <<: *hardening
+    restart: unless-stopped
+    environment: *sentinel-env
+    command: ["sentinel", "worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  demo-target:
+    build: .
+    <<: *hardening
+    restart: unless-stopped
+    command: ["sentinel", "demo", "target", "--host", "0.0.0.0", "--port", "8080"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/robots.txt', timeout=3)"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+      start_period: 5s
+
+  seed:
+    build: .
+    <<: *hardening
+    profiles: ["tools"]
+    environment:
+      <<: *sentinel-env
+      SENTINEL_NEW_USER_PASSWORD: ${SENTINEL_DEMO_PASSWORD:-demo-password-change-me}
+    command: ["sentinel", "demo", "seed", "--email", "demo@example.com", "--target-url", "http://demo-target:8080"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      demo-target:
+        condition: service_healthy
+
+volumes:
+  pgdata:

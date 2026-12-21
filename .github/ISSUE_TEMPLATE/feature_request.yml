@@ -1,0 +1,15 @@
+name: Feature or check request
+description: Suggest a new passive check or capability
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should SiteSentinel do?
+      description: New checks must be passive and safe (no exploitation, brute force or DoS).
+    validations:
+      required: true
+  - type: textarea
+    id: refs
+    attributes:
+      label: References (CWE, OWASP, RFC)

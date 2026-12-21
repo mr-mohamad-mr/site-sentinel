@@ -53,8 +53,24 @@ Status legend: `[x]` done and verified, `[ ]` not started. Test counts are exact
 - Bug fixed: `sentinel db upgrade` crashed (nested event loop); regression test added.
 - Result: **315 passed**, coverage 96.96%, ruff + format + mypy strict clean (95 files).
 
-## Stage 4 — Hardening, packaging, docs, CI, publish  `[ ]`
-Unit + integration + API + e2e against a deliberately weak demo app, demo seed command,
-Docker Compose (api, worker, db, redis, demo-target), README, CI matrix 3.11/3.12/3.13
-(ruff, mypy, pytest+coverage, pip-audit, Docker build), MIT licence (Mamad Mirza),
-SECURITY.md with responsible-use policy. Then publish.
+## Stage 4 — Hardening, packaging, docs, CI  `[x]` (2026-12-21; publish pending)
+- Demo: `site_sentinel.demo.target` (deliberately weak stdlib server, serves a fixed public
+  ownership token), `sentinel demo target|seed` (idempotent; refuses production).
+- Tests: `tests/e2e` scan the demo target over a real local socket (all planted weaknesses found,
+  grade F, evidence keeps env-var names only), CLI gating + SARIF + exit codes, seed -> verify ->
+  scan -> rescan -> empty diff, wrong-proof seed stays unverified, `db upgrade` + `demo seed`.
+  `tests/unit/test_packaging.py` guards Dockerfile/Compose/CI/Dependabot/licence/no-legal-name.
+- Packaging: multi-stage non-root Dockerfile, `compose.yaml` (db, migrate, api, worker,
+  demo-target, seed profile; hardened, ports on 127.0.0.1), `scripts/compose_smoke.py`
+  (run live against SQLite without Docker: succeeded, grade F, 28 findings).
+- Bug found: `sentinel demo target` deadlocked on SIGTERM (shutdown() on the serving thread); fixed.
+- Docs/legal: README ("Built with skills" 43 rows), architecture.svg (fireworks-tech-graph),
+  MIT (Mamad Mirza), SECURITY.md, CONTRIBUTING, CHANGELOG, issue/PR templates, Dependabot.
+- CI: matrix 3.11/3.12/3.13 (ruff, format, mypy, pytest+cov), pip-audit, Docker build + Compose smoke.
+- Redis deliberately not in Compose: the queue is DB-backed (decision since stage 2).
+- Result: **330 passed**, coverage 97.17%, ruff + format + mypy strict clean (102 files).
+- Not run here: Docker, PostgreSQL, Python 3.11/3.13, pip-audit — verified in GitHub Actions at publish.
+
+## Publish  `[ ]`
+Public repo mr-mohamad-mr/site-sentinel, push, CI green, About/topics, v1.0.0 (bump version),
+CHANGELOG date, then cancel the build task.

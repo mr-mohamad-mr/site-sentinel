@@ -23,7 +23,8 @@ import logging
 import os
 import signal
 import sys
-from collections.abc import Callable, Sequence
+import threading
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TextIO
@@ -124,6 +125,17 @@ def _parser() -> argparse.ArgumentParser:
         "create", help=f"create a user (password: ${PASSWORD_ENV} or prompt)"
     )
     create.add_argument("--email", required=True)
+
+    demo = sub.add_parser("demo", help="demo helpers (deliberately weak target, database seed)")
+    demo_sub = demo.add_subparsers(dest="demo_command", required=True)
+    target = demo_sub.add_parser("target", help="serve the deliberately weak demo target")
+    target.add_argument("--host", default="127.0.0.1", help="bind address (default 127.0.0.1)")
+    target.add_argument("--port", type=int, default=8080)
+    seed = demo_sub.add_parser(
+        "seed", help=f"create the demo user, project and target (password: ${PASSWORD_ENV})"
+    )
+    seed.add_argument("--email", default="demo@example.com")
+    seed.add_argument("--target-url", default="http://demo-target:8080")
 
     db = sub.add_parser("db", help="database migrations")
     db_sub = db.add_subparsers(dest="db_command", required=True)
@@ -315,6 +327,54 @@ async def _create_user(args: argparse.Namespace, deps: CliDeps, err: TextIO) -> 
     return EXIT_OK
 
 
+def _demo_target(args: argparse.Namespace, err: TextIO) -> int:  # pragma: no cover - serves forever
+    from site_sentinel.demo.target import make_server  # noqa: PLC0415
+
+    server = make_server(args.host, args.port)
+    err.write(f"weak demo target on http://{args.host}:{args.port} - never expose it publicly\n")
+    # shutdown() blocks until serve_forever() returns, so it must not run on this thread.
+    signal.signal(
+        signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown, daemon=True).start()
+    )
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        server.shutdown()
+    return EXIT_OK
+
+
+async def _demo_seed(args: argparse.Namespace, deps: CliDeps, out: TextIO, err: TextIO) -> int:
+    from site_sentinel.db.session import create_engine, create_session_factory  # noqa: PLC0415
+    from site_sentinel.demo.seed import seed_demo  # noqa: PLC0415
+    from site_sentinel.demo.target import DEMO_TOKEN  # noqa: PLC0415
+
+    password = deps.environ.get(PASSWORD_ENV) or getpass.getpass("Demo password (12+ characters): ")
+    settings = Settings()
+    if settings.is_production:
+        err.write("error: the demo seed refuses to run in production\n")
+        return EXIT_USAGE
+    engine = create_engine(settings.database_url)
+    try:
+        async with deps.client_factory(settings) as client:
+            result = await seed_demo(
+                create_session_factory(engine),
+                settings,
+                email=args.email,
+                password=password,
+                target_url=args.target_url,
+                token=DEMO_TOKEN,
+                verifier=OwnershipVerifier(settings, client, txt_lookup=deps.txt_lookup),
+            )
+    finally:
+        await engine.dispose()
+    created = "created" if result.user_created else "already existed"
+    out.write(
+        f"user {result.user_email} {created}; project {result.project_id}; "
+        f"target {result.target_url} - {result.detail}\n"
+    )
+    return EXIT_OK if result.verified else EXIT_UNVERIFIED
+
+
 def _db_upgrade(err: TextIO) -> int:
     from alembic import command  # noqa: PLC0415
     from alembic.config import Config  # noqa: PLC0415
@@ -328,18 +388,26 @@ def _db_upgrade(err: TextIO) -> int:
 
 
 async def _dispatch(args: argparse.Namespace, deps: CliDeps, out: TextIO, err: TextIO) -> int:
-    if args.command == "scan":
-        return await _scan(args, deps, out, err)
-    if args.command == "verify":
-        return await _verify(args, deps, out, err)
+    handlers: dict[str, Callable[[], Awaitable[int]]] = {
+        "scan": lambda: _scan(args, deps, out, err),
+        "verify": lambda: _verify(args, deps, out, err),
+        "worker": lambda: _worker(args, err),
+        "user": lambda: _create_user(args, deps, err),
+        "demo": lambda: _demo(args, deps, out, err),
+    }
     if args.command == "checks":
         return _checks(out)
-    if args.command == "worker":
-        return await _worker(args, err)
-    if args.command == "user":
-        return await _create_user(args, deps, err)
+    handler = handlers.get(args.command)
+    if handler is not None:
+        return await handler()
     # Alembic's env.py starts its own event loop, so it must run off this one.
     return await asyncio.to_thread(_db_upgrade, err)
+
+
+async def _demo(args: argparse.Namespace, deps: CliDeps, out: TextIO, err: TextIO) -> int:
+    if args.demo_command == "target":
+        return _demo_target(args, err)
+    return await _demo_seed(args, deps, out, err)
 
 
 def main(

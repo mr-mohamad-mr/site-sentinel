@@ -61,3 +61,21 @@
   built to the skill's checklist and checked through HTML assertions only; verify with axe in
   stage 4 if possible. PostgreSQL, Docker, Python 3.11/3.13 still pending GitHub Actions.
 - Result: 315 passed, coverage 96.96%, ruff + format + mypy strict clean.
+
+## 2026-12-21 — Stage 4
+- Skills (fresh index, installed outside the repo): docker-patterns (affaan-m/ecc),
+  docker-compose-patterns (docker/skills), github-actions-templates (wshobson/agents), dependabot
+  (github/awesome-copilot), readme-optimization + oss-launch (samber/developer-relations-skills),
+  changelog-automation + python-packaging (wshobson/agents), fireworks-tech-graph
+  (yizhiyanhua-ai/fireworks-tech-graph). Total library: 43.
+- Decision: demo target ships inside the package (tests import it; one image serves every role).
+- Decision: no Redis service in Compose (unused; DB-backed queue). Demo stack is dev-mode with
+  private targets on and ports bound to 127.0.0.1; production refuses both.
+- Decision: demo ownership uses the well-known file with a fixed public token (hostname
+  `demo-target` is not loopback).
+- Bugs: SIGTERM deadlock in demo target (fixed, verified live); sandbox HTTP proxy env broke
+  urllib/httpx calls to 127.0.0.1 (scripts/tests use ProxyHandler({})/trust_env=False).
+- Verified live: wheel install in clean venv (db upgrade, API /healthz, /ui/login), full chain
+  seed -> API -> worker -> scan of demo target (succeeded, F, 28 findings) on SQLite.
+- Not run: Docker/Compose, PostgreSQL, Python 3.11/3.13, pip-audit, axe/browser.
+- Result: 330 passed, coverage 97.17%, ruff + format + mypy strict clean.

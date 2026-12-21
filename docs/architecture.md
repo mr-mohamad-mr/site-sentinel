@@ -1,4 +1,7 @@
-# Architecture (stage 2)
+# Architecture
+
+![SiteSentinel architecture](architecture.svg)
+
 
 ```
 REST v1 (FastAPI) ── auth: API key | session cookie + CSRF ── RBAC owner/viewer per project
@@ -39,3 +42,10 @@ Layers depend downward only: `api`/`cli`/`worker` → `scanning` → `engine` + 
 `projects` ─< `project_members` >─ `users` ─< `api_keys`, `auth_sessions`
 `projects` ─< `targets` ─< `scans` ─< `findings`; `projects` ─< `notification_channels`
 Migrations: `0001` (core), `0002` (auth, RBAC, scheduling, scoring, queue leases, fingerprints).
+
+## Demo and packaging
+
+`site_sentinel.demo.target` is a deliberately weak stdlib HTTP server (never expose it);
+`sentinel demo seed` creates the demo user/project/target and proves ownership through the
+well-known file the demo target serves for a fixed public token. `Dockerfile` builds one image used
+as api, worker, migrate, seed and demo-target; `compose.yaml` wires them with PostgreSQL.
