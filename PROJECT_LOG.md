@@ -79,3 +79,8 @@
   seed -> API -> worker -> scan of demo target (succeeded, F, 28 findings) on SQLite.
 - Not run: Docker/Compose, PostgreSQL, Python 3.11/3.13, pip-audit, axe/browser.
 - Result: 330 passed, coverage 97.17%, ruff + format + mypy strict clean.
+
+## 2026-12-21 — Publish
+- Repo created via browser (apicall has no repo_create), pushed over git; version bumped to 1.0.0; CHANGELOG dated.
+- CI first run: Docker/Compose smoke failed (worker unhealthy: inherited API HEALTHCHECK). Fixed (6a89c24), all 8 checks green incl. 3.11/3.13, pip-audit, PostgreSQL Compose.
+- About topics set, release v1.0.0 created. Profile README featured entry NOT added (needs Mamad's OK).

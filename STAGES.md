@@ -71,6 +71,8 @@ Status legend: `[x]` done and verified, `[ ]` not started. Test counts are exact
 - Result: **330 passed**, coverage 97.17%, ruff + format + mypy strict clean (102 files).
 - Not run here: Docker, PostgreSQL, Python 3.11/3.13, pip-audit — verified in GitHub Actions at publish.
 
-## Publish  `[ ]`
+## Publish  `[x]` (2026-12-21)
 Public repo mr-mohamad-mr/site-sentinel, push, CI green, About/topics, v1.0.0 (bump version),
 CHANGELOG date, then cancel the build task.
+
+Published: https://github.com/mr-mohamad-mr/site-sentinel (public). v1.0.0 released; CI all green on 6a89c24 (Python 3.11/3.12/3.13, pip-audit, Docker build + Compose smoke on PostgreSQL). First Docker run failed: worker inherited the API healthcheck; fixed in compose.yaml. 330 tests, coverage 97.17%.
