@@ -66,6 +66,8 @@ services:
     restart: unless-stopped
     environment: *sentinel-env
     command: ["sentinel", "worker"]
+    healthcheck:
+      disable: true # the image's HEALTHCHECK probes the API port, which a worker does not serve
     depends_on:
       migrate:
         condition: service_completed_successfully
