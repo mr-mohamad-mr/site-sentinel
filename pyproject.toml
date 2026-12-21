@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "site-sentinel"
-version = "0.1.0"
+version = "1.0.0"
 description = "Self-hosted, ownership-verified, passive web application security scanner (FastAPI + async httpx)."
 readme = "README.md"
 license = "MIT"

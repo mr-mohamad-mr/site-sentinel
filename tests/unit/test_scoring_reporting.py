@@ -163,7 +163,7 @@ def test_html_report_escapes_everything_and_locks_down_scripts() -> None:
 
 def test_table_report() -> None:
     table = to_table(_report())
-    assert table.splitlines()[0] == "SiteSentinel 0.1.0 - https://example.com"
+    assert table.splitlines()[0] == "SiteSentinel 1.0.0 - https://example.com"
     assert "HIGH" in table
     assert "Check errors:" in table
     empty = ScanReport(

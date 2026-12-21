@@ -184,7 +184,7 @@ def test_checks_listing_and_version(capsys: pytest.CaptureFixture[str]) -> None:
     assert "cors.policy" in out
     assert out.count("\n") >= 27
     assert main(["--version"]) == 0
-    assert "sentinel 0.1.0" in capsys.readouterr().out
+    assert "sentinel 1.0.0" in capsys.readouterr().out
 
 
 def test_db_upgrade_command_runs_through_main(

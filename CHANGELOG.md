@@ -4,9 +4,9 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-21
 
-### Added (heading for 1.0.0, dated when released)
+### Added
 - Ownership-verified scanning (DNS TXT, well-known file, loopback in development).
 - 27 passive checks: TLS, security headers, cookies, CORS, information disclosure, mixed content,
   open redirect, HTTP methods, security.txt, DNS email security, SRI, outdated JS libraries.
