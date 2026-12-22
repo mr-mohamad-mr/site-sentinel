@@ -72,7 +72,7 @@ jobs:
       - name: Validate the Compose file
         run: docker compose config --quiet
       - name: Build the image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           load: true
