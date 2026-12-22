@@ -1,14 +1,14 @@
 # syntax=docker/dockerfile:1.7
 # SiteSentinel image: one image, three roles (api, worker, demo target) chosen by the command.
 
-FROM python:3.12.8-slim-bookworm AS build
+FROM python:3.15.2-slim-bookworm AS build
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1
 WORKDIR /src
 COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
 RUN python -m venv /opt/venv && /opt/venv/bin/pip install .
 
-FROM python:3.12.8-slim-bookworm AS runtime
+FROM python:3.15.2-slim-bookworm AS runtime
 ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
